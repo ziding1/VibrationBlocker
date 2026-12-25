@@ -71,7 +71,7 @@ public class HookEntry implements IXposedHookLoadPackage {
         @Override
         protected void beforeHookedMethod(MethodHookParam param) {
             try {
-                String opPkg = extractOpPkg(param);
+                String opPkg = extractSourcePkg(param);
                 if (opPkg != null) {
                     // 提取 usage
                     int usage = 0; // 默认未知
@@ -97,11 +97,35 @@ public class HookEntry implements IXposedHookLoadPackage {
         }
     }
 
-    private static String extractOpPkg(MethodHookParam param) {
+    /**
+     * 通知振动由 system_server 的 VibratorHelper 发起时，uid=1000、opPkg="android"，
+     * 真实来源应用只出现在 reason 里：Notification (com.tencent.mm 10234) 。
+     * 只认 opPkg 会把这类振动当成 "android" 丢弃（既不记录也不屏蔽）。
+     */
+    private static final java.util.regex.Pattern NOTIFICATION_REASON =
+            java.util.regex.Pattern.compile("Notification\\s*\\(([A-Za-z0-9_.]+)");
+
+    private static String extractSourcePkg(MethodHookParam param) {
+        String opPkg = null;
         if (param.args.length > 2 && param.args[2] instanceof String) {
-            String s = (String) param.args[2];
-            if (isPkgLike(s)) return s;
+            opPkg = (String) param.args[2];
         }
+
+        // 1) reason 中的通知来源优先于 "android"
+        for (Object arg : param.args) {
+            if (arg instanceof String) {
+                java.util.regex.Matcher m = NOTIFICATION_REASON.matcher((String) arg);
+                if (m.find()) {
+                    String fromReason = m.group(1);
+                    if (isPkgLike(fromReason)) return fromReason;
+                }
+            }
+        }
+
+        // 2) 普通 opPkg
+        if (isPkgLike(opPkg)) return opPkg;
+
+        // 3) 兜底：任意包名样式的字符串参数
         for (Object arg : param.args) {
             if (arg instanceof String) {
                 String s = (String) arg;
@@ -112,9 +136,10 @@ public class HookEntry implements IXposedHookLoadPackage {
     }
 
     private static boolean isPkgLike(String s) {
-        return s != null
-                && s.length() > 3 && s.length() < 200
-                && s.indexOf('.') > 0
-                && s.indexOf(' ') < 0;
+        if (s == null || s.length() <= 3 || s.length() >= 200) return false;
+        if ("android".equals(s)) return false;
+        if (s.indexOf('.') <= 0) return false;
+        if (s.indexOf(' ') >= 0) return false;
+        return true;
     }
 }

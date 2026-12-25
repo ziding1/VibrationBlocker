@@ -6,6 +6,13 @@
 
 ## 📅 更新日志 (Changelog)
 
+### [v1.2.0] - 2026-12-26 (fork 修复)
+**修复 HyperOS / 通知振动漏拦**
+- 通知振动由 system_server 的 `VibratorHelper` 发起时，`opPkg` 固定为 `"android"`，真实来源应用只出现在 `reason` 参数中（形如 `Notification (com.tencent.mm 10234) `）。
+- 旧版只识别 `opPkg` 中的包名，会把这类振动当成 `android` 过滤掉：既不记录到振动来源，也不参与屏蔽，导致微信等应用的新消息通知仍然振动。
+- 新增从 `reason` 提取真实来源包名的逻辑，并排除 `"android"`；白名单与日志记录随之恢复正常。
+- 依据小米 HyperOS 4（Android 17）系统 `services.jar` 反编译与振动来源日志定位；修改后在 HyperOS 4 真机编译安装验证。
+
 ### [v1.1.0] - 2026-10-25
 **版本更新 🎉**
 - **新增** 振动来源观测器：实时捕获真实发振应用及 Usage 类型，支持一键加入白名单，彻底解决找包名难题。
